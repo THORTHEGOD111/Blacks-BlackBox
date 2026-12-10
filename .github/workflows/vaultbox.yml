@@ -27,17 +27,22 @@ jobs:
           B64
           tr -d ' \t\r\n' < blob.b64 | base64 -d | gunzip > patch.py
           python3 patch.py
-      - name: Dark mode fix
+      - name: Dark mode fix and rename
         run: |
           python3 - <<'PY'
-          import re
+          import re, os
           p = "app/src/main/java/com/onebitmonochrome/blacksbbox/app/App.kt"
           s = open(p).read()
-          if "isMainProcess" not in s: h = '    private fun isMainProcess(): Boolean {\n        return try {\n            val r = java.io.BufferedReader(java.io.FileReader("/proc/self/cmdline"))\n            val s2 = r.readLine()?.trim()?.replace("\\u0000", "") ?: ""\n            r.close()\n            packageName == s2\n        } catch (e: Exception) {\n            false\n        }\n    }\n\n'; s = s.replace("    override fun onCreate() {", h + "    override fun onCreate() {", 1)
-          s, n = re.subn(r"(AppCompatDelegate\.setDefaultNightMode\(\s*if \(darkMode\) AppCompatDelegate\.MODE_NIGHT_YES\s*else AppCompatDelegate\.MODE_NIGHT_NO\s*\))", r"if (isMainProcess()) {\1}", s, count=1, flags=re.S)
-          if n != 1: raise SystemExit("Dark mode guard not applied")
-          open(p, "w").write(s)
-          print("Dark mode fixed")
+          pat = r'            try \{[^{}]*dark_mode[^{}]*\} catch \(e: Exception\) \{[^{}]*dark mode[^{}]*\}'
+          s2, n = re.subn(pat, '            // dark mode disabled for vault compat', s, count=1, flags=re.S)
+          if n != 1: raise SystemExit("dark mode block not found")
+          open(p, "w").write(s2)
+          sp = "app/src/main/res/values/strings.xml"
+          if os.path.exists(sp):
+              t = open(sp).read()
+              t, m = re.subn(r'(<string name="app_name">)[^<]*(</string>)', r'\1VaultBox\2', t, count=1)
+              if m == 1: open(sp, "w").write(t)
+          print("Done")
           PY
       - name: Build APK
         run: |
